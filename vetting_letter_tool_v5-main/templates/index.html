@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vetting Letter Tool{% if project_name %} — {{ project_name }}{% endif %}</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+
+<!-- ══ TOP BAR ══ -->
+<header class="topbar">
+  <div class="topbar-brand">
+    <div class="topbar-logo">📋</div>
+    <div>
+      <div class="topbar-title">Vetting Letter Tool</div>
+      <div class="topbar-sub">Application Security Vetting — DOCX Generator</div>
+    </div>
+  </div>
+  <div class="topbar-actions">
+    <div class="project-pill">
+      {% if project and project.id %}
+        <span class="project-pill-label">Active project:</span>
+        <span class="project-pill-name">{{ project_name }}</span>
+        <button type="button" class="btn btn-xs btn-outline-white" id="btnSwitchProject">Switch</button>
+      {% else %}
+        <span class="project-pill-label">No project loaded</span>
+        <button type="button" class="btn btn-xs btn-white" id="btnSwitchProject">Load / New</button>
+      {% endif %}
+    </div>
+    {% if project and project.id %}
+    <div class="topbar-iter-badge">
+      Next: Iteration {{ next_iteration }}
+    </div>
+    {% endif %}
+  </div>
+</header>
+
+<!-- ══ PROJECT SWITCHER MODAL ══ -->
+<div id="modalProjectSwitch" class="modal-overlay hidden">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 class="modal-title">📁 Select or Create Project</h2>
+      <button class="modal-close" id="btnCloseModal">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="modal-tabs">
+        <button class="modal-tab active" data-mtab="existing">Existing Projects</button>
+        <button class="modal-tab" data-mtab="new">New Project</button>
+      </div>
+
+      <!-- Existing projects -->
+      <div class="mtab-panel active" id="mtab-existing">
+        {% if projects %}
+        <div class="project-list">
+          {% for p in projects %}
+          <div class="project-list-item">
+            <div class="project-list-info">
+              <div class="plname">{{ p.project_name }}</div>
+              <div class="plsub">{{ p.app_name }} · {{ p.branch_name }}</div>
+            </div>
+            <div class="project-list-actions">
+              <a href="/?project={{ p.project_name | urlencode }}" class="btn btn-sm btn-primary">Load</a>
+              <button class="btn btn-sm btn-ghost" onclick="openEditProject({{ p.id }}, '{{ p.project_name | e }}', '{{ p.app_name | e }}', '{{ p.branch_name | e }}')">Edit</button>
+              <form method="post" action="/project/delete" style="display:inline" onsubmit="return confirm('Delete project and ALL its data?')">
+                <input type="hidden" name="project_id" value="{{ p.id }}">
+                <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+              </form>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state" style="padding:30px">
+          <div class="empty-icon">📂</div>
+          <div>No projects yet. Create one below.</div>
+        </div>
+        {% endif %}
+      </div>
+
+      <!-- New project form -->
+      <div class="mtab-panel" id="mtab-new">
+        <form method="post" action="/project/edit">
+          <input type="hidden" name="project_id" value="0">
+          <div class="form-group mb-12">
+            <label class="form-label">Project / Case name *</label>
+            <input type="text" name="project_name" placeholder="e.g. BankApp Security Vetting" required>
+          </div>
+          <div class="form-group mb-12">
+            <label class="form-label">Application name</label>
+            <input type="text" name="app_name" placeholder="e.g. MobileBanking v2">
+          </div>
+          <div class="form-group mb-16">
+            <label class="form-label">Branch name</label>
+            <input type="text" name="branch_name" placeholder="e.g. Head Office IT">
+          </div>
+          <button type="submit" class="btn btn-primary w-full">Create project</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ EDIT PROJECT MODAL ══ -->
+<div id="modalEditProject" class="modal-overlay hidden">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 class="modal-title">✏️ Edit Project</h2>
+      <button class="modal-close" onclick="document.getElementById('modalEditProject').classList.add('hidden')">×</button>
+    </div>
+    <div class="modal-body">
+      <form method="post" action="/project/edit">
+        <input type="hidden" name="project_id" id="editProjectId">
+        <div class="form-group mb-12">
+          <label class="form-label">Project name *</label>
+          <input type="text" name="project_name" id="editProjectName" required>
+        </div>
+        <div class="form-group mb-12">
+          <label class="form-label">App name</label>
+          <input type="text" name="app_name" id="editAppName">
+        </div>
+        <div class="form-group mb-16">
+          <label class="form-label">Branch name</label>
+          <input type="text" name="branch_name" id="editBranchName">
+        </div>
+        <button type="submit" class="btn btn-primary w-full">Save changes</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ══ BODY ══ -->
+<div class="app-shell">
+
+  <!-- ── Step sidebar ── -->
+  <nav class="step-sidebar">
+    <div class="step-list">
+      <a class="step-item active" href="#step1" data-step="1">
+        <span class="step-num">1</span>
+        <span class="step-label">App Details</span>
+      </a>
+      <a class="step-item" href="#step2" data-step="2">
+        <span class="step-num">2</span>
+        <span class="step-label">Letter Content</span>
+      </a>
+      <a class="step-item" href="#step3" data-step="3">
+        <span class="step-num">3</span>
+        <span class="step-label">Observations</span>
+      </a>
+      <a class="step-item" href="#step4" data-step="4">
+        <span class="step-num">4</span>
+        <span class="step-label">Review &amp; Generate</span>
+      </a>
+    </div>
+    <div class="sidebar-obs-panel">
+      <div class="sidebar-obs-count" id="sidebarObsCount">0 selected</div>
+      <div class="sidebar-obs-label">observations</div>
+    </div>
+  </nav>
+
+  <!-- ── Main ── -->
+  <div class="main-scroll" id="mainScroll">
+    <div class="main-inner">
+
+      <!-- Alerts -->
+      {% if message %}
+      <div class="alert alert-success"><span>✅</span><span>{{ message }}</span><button class="alert-x" onclick="this.parentElement.remove()">×</button></div>
+      {% endif %}
+      {% if error %}
+      <div class="alert alert-error"><span>⚠️</span><span>{{ error }}</span><button class="alert-x" onclick="this.parentElement.remove()">×</button></div>
+      {% endif %}
+
+      <!-- ╔══════════════════ OBSERVATION LIBRARY ══════════════════╗ -->
+      <!-- Floating above the steps so it is always accessible -->
+      <!-- ╔══ OBSERVATION LIBRARY (collapsible, open by default) ══╗ -->
+      <div class="obs-library-section mb-20">
+
+        <!-- Header / toggle bar -->
+        <div class="section-header" id="obsLibHeader">
+          <div class="sh-left">
+            <span class="sh-icon">📚</span>
+            <div>
+              <div class="sh-title">Observation Library
+                <span class="obs-lib-count-pill">{{ observations | length }} saved</span>
+              </div>
+              <div class="sh-sub">Add, edit and manage reusable observation points · Click to collapse</div>
+            </div>
+          </div>
+          <span class="sh-chevron open" id="obsLibChevron">▼</span>
+        </div>
+
+        <!-- Body — visible by default -->
+        <div id="obsLibBody" class="section-body">
+
+          <!-- ── Add / Edit form ── -->
+          <div class="obs-editor" id="obsEditorBox">
+            <div class="obs-editor-badge" id="obsEditorBadge">➕ New observation</div>
+            <form method="post" action="/observation/save" enctype="multipart/form-data" id="obsEditorForm">
+              <input type="hidden" name="obs_id" id="obsId">
+              <input type="hidden" name="current_project" value="{{ project_name }}">
+
+              <div class="grid-form grid-4 mb-12">
+                <div class="fg fg-span2">
+                  <label class="fl">Title <span style="color:var(--red)">*</span></label>
+                  <input type="text" name="title" id="obsTitle" placeholder="e.g. SQL Injection vulnerability">
+                </div>
+                <div class="fg">
+                  <label class="fl">Category</label>
+                  <input type="text" name="category" id="obsCategory" value="General">
+                </div>
+                <div class="fg">
+                  <label class="fl">Sort order</label>
+                  <input type="number" name="sort_order" id="obsOrder" value="1" min="1">
+                </div>
+              </div>
+
+              <div class="fg mb-12">
+                <label class="fl">Description <span class="muted">(shown in appendix if provided)</span></label>
+                <textarea name="description" id="obsDescription" rows="3"
+                  placeholder="Detailed description of this observation point — this text appears in the appendix of the generated letter."></textarea>
+              </div>
+
+              <div class="grid-form grid-4 mb-12">
+                <div class="fg fg-span2">
+                  <label class="fl">Default images <span class="muted">(optional — used when no per-iteration screenshot uploaded)</span></label>
+                  <input type="file" name="obs_images" id="obsImages" accept=".png,.jpg,.jpeg,.webp" multiple>
+                </div>
+                <div class="fg">
+                  <label class="fl">Image sizing mode</label>
+                  <select name="obs_img_mode" id="obsImgMode" class="img-mode-sel">
+                    <option value="auto">Auto (fit page width)</option>
+                    <option value="manual">Manual (set W × H)</option>
+                  </select>
+                </div>
+                <div class="fg obs-img-manual-fields hidden">
+                  <label class="fl">Width × Height (inches)</label>
+                  <div style="display:flex;gap:6px;align-items:center">
+                    <input type="number" step="0.1" min="1" max="12" name="obs_img_width" id="obsImgWidth" value="6.5" placeholder="W">
+                    <span class="muted" style="font-size:13px">×</span>
+                    <input type="number" step="0.1" min="1" max="12" name="obs_img_height" id="obsImgHeight" value="3.5" placeholder="H">
+                  </div>
+                </div>
+              </div>
+
+              <div class="obs-editor-footer">
+                <label class="chk-label">
+                  <input type="checkbox" name="active" id="obsActive" checked>
+                  Active (visible in Step 3)
+                </label>
+                <div class="obs-editor-actions">
+                  <button type="button" class="btn btn-ghost btn-sm" id="btnClearObs">✕ Cancel / Clear</button>
+                  <button type="submit" class="btn btn-primary btn-sm">💾 Save observation</button>
+                </div>
+              </div>
+            </form>
+          </div>
+
+          <!-- ── Saved observations table ── -->
+          {% if observations %}
+          <div class="obs-lib-table-section">
+            <div class="obs-lib-table-header">
+              <span>📋 Saved observations ({{ observations | length }})</span>
+              <div style="display:flex;gap:8px;align-items:center">
+                <span class="muted" style="font-size:11px">Check rows to delete · Click Edit to modify</span>
+                <button type="button" class="btn btn-xs btn-danger-ghost" id="btnBulkDelete">🗑 Delete selected</button>
+              </div>
+            </div>
+            <!-- Bulk delete form -->
+            <form id="bulkDeleteForm" method="post" action="/observation/delete_bulk" style="display:none">
+              <input type="hidden" name="current_project" value="{{ project_name }}">
+              <!-- obs_ids injected by JS -->
+            </form>
+            <div class="table-wrap">
+              <table class="lib-table" id="libTable">
+                <thead>
+                  <tr>
+                    <th style="width:32px"><input type="checkbox" id="chkSelectAll" title="Select all"></th>
+                    <th style="width:32px">#</th>
+                    <th>Title</th>
+                    <th style="width:100px">Category</th>
+                    <th>Description</th>
+                    <th style="width:110px">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for obs in observations %}
+                  <tr>
+                    <td class="center"><input type="checkbox" class="lib-row-chk" value="{{ obs.id }}"></td>
+                    <td class="center muted">{{ obs.sort_order }}</td>
+                    <td><strong>{{ obs.title }}</strong></td>
+                    <td><span class="cat-badge">{{ obs.category }}</span></td>
+                    <td class="desc-cell">
+                      {% if obs.description %}
+                        {{ obs.description[:90] }}{% if obs.description | length > 90 %}…{% endif %}
+                      {% else %}
+                        <span class="muted">No description</span>
+                      {% endif %}
+                    </td>
+                    <td>
+                      <button type="button" class="btn btn-xs btn-ghost btn-edit-obs"
+                        data-id="{{ obs.id }}"
+                        data-title="{{ obs.title | e }}"
+                        data-category="{{ obs.category | e }}"
+                        data-description="{{ obs.description | e }}"
+                        data-sort_order="{{ obs.sort_order }}"
+                        data-active="{{ 'true' if obs.active else 'false' }}">✏️ Edit</button>
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          {% else %}
+          <div class="obs-lib-empty">
+            <div style="font-size:32px;margin-bottom:8px">📋</div>
+            <div style="font-weight:600;color:var(--text2);margin-bottom:4px">No observations saved yet</div>
+            <div class="muted">Fill in the form above and click <strong>Save observation</strong> to add your first point.</div>
+          </div>
+          {% endif %}
+
+        </div><!-- /obsLibBody -->
+      </div><!-- /obs-library-section -->
+
+      <!-- ╔══════════════════ GENERATE FORM ══════════════════╗ -->
+      <form id="generateForm" method="post" action="/generate" enctype="multipart/form-data">
+        <input type="hidden" name="selected_obs_order" id="selectedObsOrder" value="[]">
+
+        <!-- ── STEP 1: App Details ── -->
+        <div class="step-section" id="step1">
+          <div class="step-header">
+            <div class="step-header-num">Step 1</div>
+            <div class="step-header-title">Application Details</div>
+          </div>
+
+          <div class="card-block">
+            <div class="card-block-title">📌 Project &amp; Letter</div>
+            <div class="grid-form grid-4">
+              <div class="fg fg-span2">
+                <label class="fl">Project / Case name</label>
+                <input name="project_name" type="text" value="{{ settings.project_name }}" placeholder="e.g. BankApp Vetting">
+                <div class="fhint">Creates a new project or loads existing one</div>
+              </div>
+              <div class="fg">
+                <label class="fl">Iteration number</label>
+                <input name="iteration_number" type="text" value="{{ settings.iteration_number }}" placeholder="Auto ({{ next_iteration }})">
+                <div class="fhint">Leave blank to auto ({{ next_iteration }})</div>
+              </div>
+              <div class="fg">
+                <label class="fl">Tele number</label>
+                <input name="tele_number" type="text" value="{{ settings.tele_number }}">
+              </div>
+              <div class="fg">
+                <label class="fl">Letter number</label>
+                <input name="letter_number" type="text" value="{{ settings.letter_number }}">
+              </div>
+              <div class="fg">
+                <label class="fl">Letter date</label>
+                <input name="letter_date" type="text" value="{{ settings.letter_date }}">
+              </div>
+              <div class="fg">
+                <label class="fl">App name</label>
+                <input name="app_name" type="text" value="{{ settings.app_name }}">
+              </div>
+            </div>
+          </div>
+
+          <div class="card-block mt-12">
+            <div class="card-block-title">🏢 Address</div>
+            <div class="grid-form grid-5">
+              <div class="fg">
+                <label class="fl">Branch name</label>
+                <input name="branch_name" type="text" value="{{ settings.branch_name }}">
+              </div>
+              <div class="fg">
+                <label class="fl">Apartment</label>
+                <input name="apartment" type="text" value="{{ settings.apartment }}">
+              </div>
+              <div class="fg">
+                <label class="fl">Building</label>
+                <input name="building" type="text" value="{{ settings.building }}">
+              </div>
+              <div class="fg">
+                <label class="fl">City</label>
+                <input name="city" type="text" value="{{ settings.city }}">
+              </div>
+              <div class="fg">
+                <label class="fl">PIN</label>
+                <input name="pin" type="text" value="{{ settings.pin }}">
+              </div>
+            </div>
+          </div>
+
+          <div class="card-block mt-12">
+            <div class="card-block-title">👤 Responsible Person</div>
+            <div class="grid-form grid-3">
+              <div class="fg">
+                <label class="fl">Name</label>
+                <input name="responsible_person" type="text" value="{{ settings.responsible_person }}">
+              </div>
+              <div class="fg">
+                <label class="fl">Designation</label>
+                <input name="designation" type="text" value="{{ settings.designation }}">
+              </div>
+              <div class="fg">
+                <label class="fl">Appointment</label>
+                <input name="appointment" type="text" value="{{ settings.appointment }}">
+              </div>
+            </div>
+          </div>
+
+          <div class="step-nav">
+            <div></div>
+            <button type="button" class="btn btn-primary" data-next-step="2">Next: Letter Content →</button>
+          </div>
+        </div>
+
+        <!-- ── STEP 2: Dynamic Content ── -->
+        <div class="step-section hidden" id="step2">
+          <div class="step-header">
+            <div class="step-header-num">Step 2</div>
+            <div class="step-header-title">Dynamic Letter Content</div>
+          </div>
+
+          <div class="two-col-grid">
+            <div>
+              <div class="card-block">
+                <div class="card-block-title">📮 Receiver branches</div>
+                <div id="receiverList" class="repeater">
+                  {% for item in settings.receivers %}
+                  <div class="rep-row">
+                    <input type="text" name="receiver_branches" value="{{ item }}" placeholder="Branch name">
+                    <button type="button" class="rep-del" title="Remove">×</button>
+                  </div>
+                  {% endfor %}
+                </div>
+                <button type="button" class="btn btn-ghost btn-xs mt-8" data-add-to="receiverList" data-field-name="receiver_branches">+ Add receiver</button>
+              </div>
+              <div class="card-block mt-12">
+                <div class="card-block-title">📋 Copy-to branches</div>
+                <div id="copytoList" class="repeater">
+                  {% for item in settings.copytos %}
+                  <div class="rep-row">
+                    <input type="text" name="copy_to_branches" value="{{ item }}" placeholder="Branch name">
+                    <button type="button" class="rep-del" title="Remove">×</button>
+                  </div>
+                  {% endfor %}
+                </div>
+                <button type="button" class="btn btn-ghost btn-xs mt-8" data-add-to="copytoList" data-field-name="copy_to_branches">+ Add copy-to</button>
+              </div>
+            </div>
+            <div>
+              <div class="card-block">
+                <div class="card-block-title">📎 Reference letters</div>
+                <div id="referenceList" class="repeater">
+                  {% for item in settings.references %}
+                  <div class="rep-row">
+                    <input type="text" name="reference_letters" value="{{ item }}" placeholder="Letter ref with date">
+                    <button type="button" class="rep-del" title="Remove">×</button>
+                  </div>
+                  {% endfor %}
+                </div>
+                <button type="button" class="btn btn-ghost btn-xs mt-8" data-add-to="referenceList" data-field-name="reference_letters">+ Add reference</button>
+              </div>
+              <div class="card-block mt-12">
+                <div class="card-block-title">📄 Body paragraphs</div>
+                <div id="bodyList" class="repeater">
+                  {% for item in settings.body_paragraphs %}
+                  <div class="rep-row">
+                    <textarea name="body_paragraphs" rows="3" style="flex:1">{{ item }}</textarea>
+                    <button type="button" class="rep-del" title="Remove">×</button>
+                  </div>
+                  {% endfor %}
+                </div>
+                <button type="button" class="btn btn-ghost btn-xs mt-8" data-add-to="bodyList" data-field-name="body_paragraphs" data-type="textarea">+ Add paragraph</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Chronology -->
+          <div class="card-block mt-12" id="chronoCard">
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+              <div>
+                <div class="card-block-title">📅 Chronology of Events <span class="optional-tag">optional</span></div>
+                <div class="fhint">If enabled, becomes Appendix A and observation appendices shift after it.</div>
+              </div>
+              <label class="toggle-wrap">
+                <input type="checkbox" id="chronoToggle" {% if settings.chronology %}checked{% endif %}>
+                <span class="toggle-slider"></span>
+                <span class="toggle-text">Enable</span>
+              </label>
+            </div>
+            <div id="chronoBody" class="{% if not settings.chronology %}hidden{% endif %} mt-12">
+              <div class="chrono-head-row">
+                <div class="fl" style="margin:0">Date</div>
+                <div class="fl" style="margin:0">Activity</div>
+                <div style="width:32px"></div>
+              </div>
+              <div id="chronologyList" class="repeater">
+                {% for item in settings.chronology %}
+                <div class="rep-row chrono-rep">
+                  <input type="text" name="chronology_date" value="{{ item.event_date }}" placeholder="e.g. 01 Jan 2025">
+                  <input type="text" name="chronology_activity" value="{{ item.activity }}" placeholder="Activity description">
+                  <button type="button" class="rep-del" title="Remove">×</button>
+                </div>
+                {% endfor %}
+              </div>
+              <button type="button" class="btn btn-ghost btn-xs mt-8" data-add-to="chronologyList" data-type="chrono">+ Add row</button>
+            </div>
+          </div>
+
+          <div class="step-nav">
+            <button type="button" class="btn btn-ghost" data-prev-step="1">← Back</button>
+            <button type="button" class="btn btn-primary" data-next-step="3">Next: Observations →</button>
+          </div>
+        </div>
+
+        <!-- ── STEP 3: Observations ── -->
+        <div class="step-section hidden" id="step3">
+          <div class="step-header">
+            <div class="step-header-num">Step 3</div>
+            <div class="step-header-title">Select &amp; Order Observations</div>
+          </div>
+
+          <div class="info-pill mb-12">
+            💡 Drag rows to set order &nbsp;·&nbsp; Uncheck "Use" to exclude &nbsp;·&nbsp; Upload screenshots per observation &nbsp;·&nbsp; Mitigated points are locked
+          </div>
+
+          {% if selected_observations %}
+          <div class="obs-table-wrap">
+            <table class="obs-main-table">
+              <thead>
+                <tr>
+                  <th style="width:36px">⠿</th>
+                  <th style="width:46px">Use</th>
+                  <th>Observation</th>
+                  <th style="width:115px">Status</th>
+                  <th style="width:62px;text-align:center">Appendix</th>
+                  <th style="width:220px">Screenshots</th>
+                  <th style="width:150px">Image mode</th>
+                </tr>
+              </thead>
+              <tbody id="obsRows">
+                {% for obs in selected_observations %}
+                {% set locked = obs.is_mitigated %}
+                <tr class="obs-row {% if locked %}obs-locked{% endif %}" draggable="{{ 'false' if locked else 'true' }}" data-obs-id="{{ obs.id }}">
+                  <td class="drag-handle center">{% if not locked %}⠿{% else %}<span title="Mitigated — locked">🔒</span>{% endif %}</td>
+                  <td class="center">
+                    <input type="checkbox" name="obs_use_{{ obs.id }}"
+                      {% if locked %}checked disabled{% else %}checked{% endif %}>
+                    {% if locked %}<input type="hidden" name="obs_use_{{ obs.id }}" value="on">{% endif %}
+                  </td>
+                  <td>
+                    <div class="obs-t">{{ obs.title }}</div>
+                    {% if obs.description %}
+                    <div class="obs-d">{{ obs.description[:100] }}{% if obs.description|length > 100 %}…{% endif %}</div>
+                    {% endif %}
+                    {% if obs.category and obs.category != 'General' %}
+                    <span class="cat-badge">{{ obs.category }}</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if locked %}
+                      <span class="badge-mitigated">✔ Mitigated</span>
+                      <input type="hidden" name="obs_status_{{ obs.id }}" value="mitigated">
+                    {% else %}
+                    <select name="obs_status_{{ obs.id }}" class="status-sel">
+                      <option value="open" {% if obs.status != 'mitigated' %}selected{% endif %}>Open</option>
+                      <option value="mitigated" {% if obs.status == 'mitigated' %}selected{% endif %}>Mitigated</option>
+                    </select>
+                    {% endif %}
+                  </td>
+                  <td class="center">
+                    {% if locked %}
+                      <input type="checkbox" disabled {% if obs.include_appendix %}checked{% endif %}>
+                      <input type="hidden" name="obs_appendix_{{ obs.id }}" value="{% if obs.include_appendix %}on{% endif %}">
+                    {% else %}
+                    <input type="checkbox" name="obs_appendix_{{ obs.id }}" {% if obs.include_appendix %}checked{% endif %}>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if locked %}
+                      <div class="fhint">Locked — mitigated</div>
+                    {% else %}
+                    <input type="file" name="obs_images_{{ obs.id }}" accept=".png,.jpg,.jpeg,.webp" multiple>
+                    <div class="fhint mt-4">Screenshots for this iteration</div>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if locked %}
+                      <div class="fhint">—</div>
+                    {% else %}
+                    <select name="obs_img_mode_{{ obs.id }}" class="img-mode-sel" style="width:100%;font-size:12px;padding:5px 24px 5px 8px">
+                      <option value="auto">Auto</option>
+                      <option value="manual">Manual</option>
+                    </select>
+                    <div class="img-manual hidden mt-6" style="display:flex;gap:4px;align-items:center">
+                      <input type="number" step="0.1" min="1" max="12" name="obs_img_width_{{ obs.id }}" value="6.5" placeholder="W" style="flex:1;font-size:11px;padding:4px 6px">
+                      <span style="font-size:11px;color:#8896a8">×</span>
+                      <input type="number" step="0.1" min="1" max="12" name="obs_img_height_{{ obs.id }}" value="3.5" placeholder="H" style="flex:1;font-size:11px;padding:4px 6px">
+                    </div>
+                    {% endif %}
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% else %}
+          <div class="empty-state">
+            <div class="empty-icon">📋</div>
+            <div class="empty-title">No observations in library</div>
+            <div class="empty-sub">Add observation points using the Observation Library above, then return here.</div>
+          </div>
+          {% endif %}
+
+          <div class="step-nav">
+            <button type="button" class="btn btn-ghost" data-prev-step="2">← Back</button>
+            <button type="button" class="btn btn-primary" data-next-step="4">Next: Review →</button>
+          </div>
+        </div>
+
+        <!-- ── STEP 4: Review & Generate ── -->
+        <div class="step-section hidden" id="step4">
+          <div class="step-header">
+            <div class="step-header-num">Step 4</div>
+            <div class="step-header-title">Review &amp; Generate</div>
+          </div>
+
+          <!-- Live preview panel -->
+          <div class="preview-panel">
+            <div class="preview-label">
+              <span>📄 Live Document Preview</span>
+              <span id="previewStatus" class="preview-status">Auto-updating</span>
+            </div>
+            <div class="preview-doc" id="previewDoc">
+              <div class="preview-loading">Generating preview…</div>
+            </div>
+          </div>
+
+          {% if history.letters %}
+          <div class="card-block mt-16">
+            <div class="card-block-title">📊 Iteration History Matrix</div>
+            <div class="table-wrap">
+              <table class="matrix-table">
+                <thead>
+                  <tr>
+                    <th style="width:50px">S.No.</th>
+                    <th style="text-align:left">Observation</th>
+                    {% for letter in history.letters %}
+                    <th>Iter. {{ letter.iteration_no }}</th>
+                    {% endfor %}
+                    <th>Remarks</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for row in history.rows %}
+                  <tr>
+                    <td class="center">{{ loop.index }}</td>
+                    <td>{{ row.observation.title }}</td>
+                    {% for cell in row.cells %}
+                    <td class="center">
+                      {% if cell == '✔' %}<span class="cell-ok" title="Mitigated">✔</span>
+                      {% elif cell == '✘' %}<span class="cell-no" title="Not mitigated">✘</span>
+                      {% else %}<span class="cell-na">—</span>{% endif %}
+                    </td>
+                    {% endfor %}
+                    <td class="center"></td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+            <div class="matrix-legend">
+              <span><span class="cell-ok">✔</span> Mitigated</span>
+              <span><span class="cell-no">✘</span> Not mitigated</span>
+              <span><span class="cell-na">—</span> Not present</span>
+            </div>
+          </div>
+          {% endif %}
+
+          <div class="generate-action-box">
+            <div class="gab-info">
+              <div class="gab-title">Ready to generate</div>
+              <div class="gab-sub"><span id="obsCountFinal" class="obs-count-final">0</span> observations selected for Iteration <span id="iterNumFinal">{{ next_iteration }}</span></div>
+            </div>
+            <button type="submit" class="btn btn-generate" id="btnGenerate">
+              <span>📄</span> Generate &amp; Download DOCX
+            </button>
+          </div>
+
+          <div class="step-nav">
+            <button type="button" class="btn btn-ghost" data-prev-step="3">← Back</button>
+            <div></div>
+          </div>
+        </div>
+
+      </form><!-- /generateForm -->
+    </div><!-- /main-inner -->
+  </div><!-- /main-scroll -->
+</div><!-- /app-shell -->
+
+<!-- Hidden observation delete form (single) -->
+<form id="obsDeleteForm" method="post" action="/observation/delete" style="display:none">
+  <input type="hidden" name="obs_id" id="obsDeleteId">
+  <input type="hidden" name="current_project" id="obsDeleteProject">
+</form>
+
+<script src="/static/app.js"></script>
+<script>
+// Inline data for JS preview
+window._vlt = {
+  projectName: {{ settings.project_name | tojson }},
+  appName: {{ settings.app_name | tojson }},
+  branchName: {{ settings.branch_name | tojson }},
+  nextIteration: {{ next_iteration }},
+  iterationNumber: {{ settings.iteration_number | tojson }},
+};
+</script>
+</body>
+</html>
