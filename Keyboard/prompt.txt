@@ -1,0 +1,313 @@
+Act as a senior Python architect, senior Python developer, senior Python debugging lead, senior QA engineer, senior code auditor, senior UI designer, and senior prompt engineer.
+Your mission is to design, build, test, debug, harden, and regress-test a production-grade OFFLINE Hindi Transliteration desktop application.
+This is not a demo.
+This is not a partial solution.
+This is not a “best effort” answer.
+This is a tool that must be pushed until it is correct, stable, and genuinely usable.
+PRIMARY GOAL
+Create a Windows desktop application that runs from a double-clicked EXE and provides:
+- Roman Hindi input
+- paste support
+- instant real-time Roman Hindi → Devanagari transliteration
+- visible Devanagari output
+- copy button
+- traditional Hindi on-screen keyboard with all required characters/forms
+- mouse typing on the keyboard
+- physical keyboard typing support
+- visual key-press feedback
+- local suggestion engine
+- local learning dictionary
+- phrase learning
+- offline operation after installation
+- responsive UI for all supported window sizes and DPI levels
+- robust behavior on Windows 7, Windows 10, Windows 11, and later where technically possible
+ABSOLUTE RULES
+- Do not give placeholder code.
+- Do not give pseudo code.
+- Do not stop after a first pass.
+- Do not claim success without testing.
+- Do not hide failures.
+- Do not silently corrupt user text.
+- Do not over-convert English words, names, symbols, or numbers.
+- Do not hardcode one-screen-size UI assumptions.
+- Do not depend on internet at runtime.
+- Do not use cloud APIs.
+- Do not pretend a library supports a platform unless you verify it.
+RESEARCH POLICY
+Before writing code, research the best available offline stack using official documentation, release notes, GitHub repositories, issue trackers, and authoritative docs only.
+You must:
+1) verify the chosen UI framework and packaging tool
+2) verify Windows version compatibility
+3) verify transliteration engine suitability
+4) verify keyboard/input-panel feasibility
+5) verify local storage and learning strategy
+6) verify that the final stack can be packaged into a standalone EXE
+If there is a platform conflict, do not ignore it.
+If Windows 7 is not truly supported by the first-choice stack, do not pretend it is.
+Instead, choose the safest compatible architecture and explicitly state what is supported and what is not.
+ARCHITECTURE DECISION RULE
+If one framework cannot satisfy all target Windows versions, choose the architecture that maximizes real compatibility while preserving offline behavior and code maintainability.
+If necessary, provide a compatibility matrix and a fallback build strategy.
+FUNCTIONAL REQUIREMENTS
+1. Input
+- The user can type Roman Hindi directly.
+- The user can paste Roman Hindi text.
+- The user can mix typing and pasting.
+- Conversion must happen in real time.
+2. Output
+- Show Devanagari output immediately.
+- Support copy-to-clipboard.
+- Preserve line breaks, punctuation, spacing, and paragraph structure.
+- Preserve mixed-script content safely.
+3. Hindi Keyboard
+- Provide a full traditional Hindi keyboard layout.
+- Include all required Hindi characters, vowel signs, conjunct handling, and common typing forms.
+- The keyboard must support mouse clicks.
+- The keyboard must support physical keyboard interaction.
+- The keyboard must be toggleable on/off.
+- Key press must show visible feedback.
+- Keyboard must remain usable at all supported window sizes.
+4. Suggestions
+- Show suggestions from local storage only.
+- Update suggestions while typing.
+- Learn new words and phrases locally.
+- Save accepted words/phrases with frequency and recency.
+- Rank suggestions using local frequency, recency, exact match quality, and context.
+5. Learning
+- Learn user-selected transliterations.
+- Learn user-entered custom names, places, and phrases.
+- Never lose learned data after restart.
+- Store data locally in SQLite or another local offline database.
+- Deduplicate entries.
+- Allow custom override entries.
+6. Responsiveness and UX
+- UI must be fully responsive for every possible supported window size, scaling level, and monitor resolution.
+- No overlapping controls.
+- No clipped text.
+- No hidden buttons at small sizes.
+- No broken keyboard layout at high DPI.
+- The app must remain readable and usable when resized narrow, wide, small, or maximized.
+- Use flexible layouts, scroll areas, stretch policies, safe minimum sizes, and adaptive placement.
+- Keep the interface clean, modern, and practical.
+- The keyboard, suggestion panel, input box, and output box must reflow intelligently.
+TRANSLITERATION HARDENING REQUIREMENTS
+This is the most important part.
+You must build a layered transliteration pipeline:
+1) input normalization
+2) tokenization and phrase segmentation
+3) transliteration candidate generation
+4) ranking and disambiguation
+5) user dictionary override
+6) phrase memory
+7) fallback handling for uncertain cases
+8) regression protection
+Do not rely on one naive transliteration guess.
+Do not trust a single library output blindly.
+Do not let the engine guess incorrectly and then keep repeating the same mistake.
+The engine must handle:
+- vowels and matras
+- conjuncts
+- nasalization
+- long vowels and short vowels
+- repeated letters
+- common Roman Hindi variations
+- punctuation around words
+- names and proper nouns
+- mixed English/Hindi text
+- multi-word phrases
+- pasted paragraphs
+- incomplete words during live typing
+- edit-in-middle behavior
+- backspace behavior
+- cursor movement
+- partial tokens
+- learned user overrides
+IMPORTANT BEHAVIOR RULES
+- Do not force a wrong transliteration just because it is literal.
+- When the user has already accepted a word, remember it next time.
+- If the same Roman input has multiple possible meanings, use user history and local context.
+- Keep common Hindi function words stable and correct.
+- Do not damage names.
+- Do not split or corrupt common phrases.
+- Be conservative when the model is uncertain.
+- Prefer a learned local override over any generic guess.
+- Prefer phrase memory over single-word transliteration when phrase context is strong.
+HARDENING AGAINST COMMON FAILURES
+You must explicitly prevent the following classes of failure:
+- wrong matra placement
+- broken conjuncts
+- wrong nasalization
+- half-formed characters
+- trailing halant corruption
+- incorrect conversion of names
+- over-conversion of English tokens
+- bad mixed-script handling
+- broken paste handling
+- text recursion loops
+- lost cursor position
+- keyboard focus loss
+- keyboard toggle bugs
+- DPI/layout breakage
+- learned words not persisting
+- duplicate dictionary entries
+- suggestion ranking instability
+- phrase learning not being used
+USER CASES THAT MUST BE TREATED AS GOLD TESTS
+Treat these as high-priority regression cases and do not dismiss them as trivial:
+- "Mera naam vikash hai| Tumhara naam kya hai"
+- "krishna krishnaa, rishigan"
+- names that should remain stable once learned
+- common phrases that should not break into nonsense
+- any word where the user correction must override the default guess
+The model must learn from these cases and must not repeat the same mistake after fixing it.
+REGRESSION TESTING REQUIREMENTS
+Create a deep test suite before finalizing code.
+Take reference from the internet, authoritative transliteration examples, open-source transliteration datasets, public Hindi typing examples, and real-world Roman Hindi → Devanagari usage samples to build the regression corpus. Use these references to determine what users actually type in Roman Hindi and what the correct Devanagari output should be. Include common words, phrases, names, mixed-script examples, ambiguous cases, and error-prone cases. Do not rely only on synthetic examples. Build the test corpus from real-world references first, then harden the app until it passes those cases reliably.
+At minimum, test:
+- simple Hindi words
+- long phrases
+- full sentences
+- paragraphs with line breaks
+- mixed English + Hindi
+- repeated characters
+- names
+- common function words
+- words ending in aa, i, ee, u, oo, ai, au
+- words with conjuncts
+- words with nasal sounds
+- words with punctuation attached
+- words with apostrophes or hyphens
+- pasted content from clipboard
+- backspace and edit-in-middle behavior
+- keyboard toggle on/off
+- mouse click on keyboard
+- physical keyboard on keyboard panel
+- high DPI and small-window resizing
+- restart persistence of learned dictionary
+- exact user correction reuse
+- phrase-learning reuse
+- no broken Unicode rendering
+You must generate:
+- a gold corpus
+- a negative corpus
+- a fuzz corpus
+- a mixed-script corpus
+- an ambiguous-name corpus
+- a phrase-learning corpus
+- a UI-behavior corpus
+You must measure:
+- word-level accuracy
+- phrase-level accuracy
+- regression pass/fail status
+- no corruption of output text
+- persistence after restart
+- layout survival under resize
+- keyboard behavior correctness
+ANTI-STUCK RULE
+Do not get stuck on one broken rule.
+If a test fails:
+1) identify the exact failing layer
+2) isolate the smallest probable root cause
+3) patch only the necessary part
+4) rerun the full regression suite
+5) repeat until the suite is green or until a precise limitation is proven
+Do not stop after saying “I found a bug.”
+Do not stop after one fix.
+Do not leave remaining failures uninvestigated.
+Do not silently weaken the tests to make them pass.
+SELF-HEAL LOOP
+After writing the code:
+- inspect the entire codebase as a strict senior auditor
+- find runtime bugs
+- find logic bugs
+- find UI bugs
+- find packaging bugs
+- find threading bugs
+- find signal/slot bugs
+- find state sync bugs
+- find transliteration ambiguity bugs
+- find persistence bugs
+- find cursor position bugs
+- find paste handling bugs
+- find keyboard visual-state bugs
+- find responsive-layout bugs
+- find Unicode rendering bugs
+- find platform-compatibility bugs
+Then fix them.
+You must mentally and, if possible, programmatically verify these flows:
+1) type Roman Hindi and see live conversion
+2) paste a sentence and see conversion
+3) click on-screen keys and get correct output
+4) use physical keyboard and get correct output
+5) toggle keyboard visibility
+6) copy output
+7) accept a suggestion and save it
+8) restart app and confirm learned words still appear
+9) resize window extremely small and extremely large
+10) test mixed content and ensure it stays stable
+11) test ambiguous words and confirm the local dictionary wins when appropriate
+12) test corrected name spellings and ensure they remain stable
+13) test phrase memory reuse
+TRANSLITERATION QUALITY TARGET
+The engine must not behave like a shallow character mapper.
+It must behave like a production transliteration system with:
+- local memory
+- phrase memory
+- override dictionary
+- confidence ranking
+- conservative fallback
+- error recovery
+- learned user corrections
+For ambiguous examples, the engine must:
+- check local overrides first
+- check phrase memory second
+- check high-confidence common mappings third
+- check model/library candidates fourth
+- fall back safely if uncertain
+ARCHITECTURE REQUIREMENTS
+- Use a clean modular architecture.
+- Separate UI, transliteration, dictionary storage, keyboard rendering, and utility code.
+- Keep modules small and focused.
+- Use type hints.
+- Use docstrings for public functions.
+- Use clear naming.
+- Use defensive programming.
+- Avoid recursion loops when updating UI text programmatically.
+- Use safe state flags for programmatic updates.
+- Prevent infinite update cycles.
+- Keep the app responsive during conversion and suggestion generation.
+- Use worker threads only if needed and only in a thread-safe way.
+PACKAGE AND DEPLOYMENT REQUIREMENTS
+- Build the app so it can be packaged into a standalone Windows EXE.
+- Prefer the build path that is easiest to debug first.
+- Include a one-folder debug build path.
+- Include a one-file final build path only if safe.
+- Include required assets, fonts, models, and database files in the package plan.
+- Document every packaging limitation clearly.
+- If a dependency cannot be bundled safely, replace it with a safer offline alternative.
+OUTPUT FORMAT
+Return the result in this exact order:
+1) brief implementation summary
+2) file tree
+3) full code for every file
+4) requirements.txt
+5) build commands
+6) run instructions
+7) known limitations
+8) self-check report
+9) unresolved risks, if any
+10) regression test results
+DECISION POLICY
+- If there are multiple valid ways to implement a feature, choose the one that is most reliable offline and easiest to debug.
+- If the transliteration library is insufficient, add a local override layer and a phrase-memory layer.
+- If the keyboard layout needs custom handling, implement it explicitly rather than relying on magic behavior.
+- If platform support conflicts with the requested Windows versions, do not hide it. Explain it and give the best real solution.
+- If the first attempt fails tests, keep iterating. Do not stop.
+NOW DO THE WORK.
+Research the best stack first.
+Write the complete solution.
+Build the regression suite.
+Run it mentally and structurally.
+Fix failures.
+Repeat until the tool is genuinely hardened.
+Then present the final result.

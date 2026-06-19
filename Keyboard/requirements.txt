@@ -1,0 +1,10 @@
+# Production-grade Hindi Transliteration App - Requirements
+
+# Core UI Framework
+PySide6>=6.5.0
+
+# Packaging and Building
+pyinstaller>=5.13.0
+
+# All core functionality works offline without additional packages
+# The application is completely self-contained
